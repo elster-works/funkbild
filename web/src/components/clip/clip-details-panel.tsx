@@ -1,8 +1,16 @@
 import { revalidate } from "@solidjs/router"
 import type { JSX } from "@solidjs/web"
-import { createMemo, Errored, For, Loading, Show } from "solid-js"
+import {
+  createDeferred,
+  createEffect,
+  createMemo,
+  Errored,
+  For,
+  Show,
+} from "solid-js"
 
 import { isApiError } from "@/api/client"
+import type { ClipPage } from "@/api/schema.gen"
 import { ContentEmptyState } from "@/components/feedback/empty-state"
 import { t } from "@/i18n"
 import { clipHref } from "@/lib/app-paths"
@@ -13,7 +21,7 @@ import { Button } from "@/ui/components/button"
 import { Spinner } from "@/ui/components/spinner"
 
 import { ClipCardTrigger } from "./clip-card-trigger"
-import { ClipListProvider } from "./clip-list-context"
+import { clipListSnapshot, setActiveClipList } from "./clip-list-context"
 import { ClipMeta } from "./clip-meta"
 
 export function ClipDetailsPanel(props: {
@@ -34,6 +42,12 @@ export function ClipDetailsPanel(props: {
    */
   media: JSX.Element
 }) {
+  let panel: HTMLElement | undefined
+  createEffect(
+    createMemo(() => props.row.id),
+    () => panel?.scrollTo(0, 0),
+  )
+
   const viewerId = () => currentSession()?.user.id ?? null
   const isScreenshot = () => props.row.mediaKind === "image"
   const moreLabel = () =>
@@ -57,7 +71,10 @@ export function ClipDetailsPanel(props: {
       {/* The clip's panel: its details, then "More clips", scrolling as one.
           Size containment keeps the panel from setting the sheet's height:
           the media decides it. */}
-      <aside class="border-border flex min-h-0 [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent] flex-col overflow-y-auto overscroll-contain border-l max-lg:border-t max-lg:border-l-0 lg:[contain:size]">
+      <aside
+        ref={(element) => (panel = element)}
+        class="border-border flex min-h-0 [scrollbar-width:thin] [scrollbar-color:var(--border-strong)_transparent] flex-col overflow-y-auto overscroll-contain border-l max-lg:border-t max-lg:border-l-0 lg:[contain:size]"
+      >
         <div class="border-border border-b px-5 pt-4 pb-5">
           <ClipMeta
             row={props.row}
@@ -78,17 +95,14 @@ export function ClipDetailsPanel(props: {
                 retryMoreClips,
               )}
             >
-              <Loading fallback={moreClipsPending()}>
-                <Show when={props.loadSecondary} fallback={moreClipsPending()}>
-                  <MoreClips
-                    clipId={props.row.id}
-                    gameId={props.row.gameId}
-                    mediaKind={props.row.mediaKind}
-                    viewerId={viewerId()}
-                    onOpen={props.onNavigate}
-                  />
-                </Show>
-              </Loading>
+              <Show when={`${props.row.mediaKind}:${viewerId() ?? ""}`} keyed>
+                <MoreClips
+                  load={props.loadSecondary}
+                  row={props.row}
+                  viewerId={viewerId()}
+                  onOpen={props.onNavigate}
+                />
+              </Show>
             </Errored>
           </div>
         </section>
@@ -99,7 +113,7 @@ export function ClipDetailsPanel(props: {
 
 function moreClipsPending() {
   return (
-    <div role="status" aria-label={t("Loading")}>
+    <div class="animate-delayed-appear">
       <Spinner class="size-5" />
     </div>
   )
@@ -147,42 +161,55 @@ function isUnauthorized(error: unknown): boolean {
 }
 
 function MoreClips(props: {
-  clipId: string
-  gameId: string | null
-  mediaKind: ClipRow["mediaKind"]
+  load: boolean
+  row: ClipRow
   viewerId: string | null
   onOpen: (row: ClipRow) => void
 }) {
-  const moreClips = createMemo(() =>
-    getMoreClips(props.clipId, props.gameId, props.mediaKind, props.viewerId),
+  // Keep the last cards through both the wait for the frame and the fetch.
+  // A slow response must never hold up another step through the viewer.
+  const moreClips = createDeferred<ClipPage | null>(
+    (previous) => {
+      if (!props.load) return previous
+      const { id, gameId, mediaKind } = props.row
+      return getMoreClips(id, gameId, mediaKind, props.viewerId)
+    },
+    { loadingValue: null },
   )
-  const rows = () => moreClips().items
+  const rows = () => moreClips()?.items ?? []
+  const open = (row: ClipRow) => {
+    setActiveClipList(clipListSnapshot(rows()))
+    props.onOpen(row)
+  }
   return (
-    <Show
-      when={rows().length > 0}
-      fallback={
-        <ContentEmptyState
-          seed={`more-clips-${props.clipId}-empty`}
-          size="sm"
-          title={
-            props.mediaKind === "image"
-              ? t("No other screenshots yet")
-              : t("No other clips yet")
-          }
-        />
-      }
-    >
-      <ClipListProvider rows={rows()}>
+    <Show when={moreClips()} fallback={moreClipsPending()}>
+      <Show
+        when={rows().length > 0}
+        fallback={
+          <ContentEmptyState
+            seed={`more-clips-${props.row.id}-empty`}
+            size="sm"
+            title={
+              props.row.mediaKind === "image"
+                ? t("No other screenshots yet")
+                : t("No other clips yet")
+            }
+          />
+        }
+      >
+        {/* Leave the outgoing list in place until the new one arrives.
+            The clip now playing cannot be opened again in the meantime. */}
         <For each={rows()} keyed={(row) => row.id}>
           {(row) => (
             <ClipCardTrigger
               row={row()}
               metaVariant="compact"
-              onOpen={props.onOpen}
+              inert={row().id === props.row.id}
+              onOpen={open}
             />
           )}
         </For>
-      </ClipListProvider>
+      </Show>
     </Show>
   )
 }

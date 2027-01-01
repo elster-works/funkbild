@@ -5,9 +5,8 @@ import { createEffect, createMemo, type Accessor } from "solid-js"
  * opens: the clip's player, so its shortcuts work at once, or the media's own
  * box for a screenshot or a clip that has nothing to play yet.
  *
- * Stepping to another clip replaces the player, and focus with it. The new
- * player takes focus back, unless something outside it (the arrow beside the
- * sheet, a menu) still holds focus.
+ * If stepping to another clip removes the focused element, restore focus
+ * to the player. Leave other controls (an arrow, a menu) focused.
  */
 export function useViewerFocus(
   clipId: Accessor<string>,
@@ -26,13 +25,9 @@ export function useViewerFocus(
   createEffect(createMemo(clipId), () => {
     const focused = document.activeElement
     const box = media()
-    // On a phone's viewer the player loads after the dialog took the focus,
-    // so the dialog around it doesn't count as holding on to it.
-    if (
-      focused &&
-      focused !== document.body &&
-      !(box && focused !== box && focused.contains(box))
-    )
+    // The dialog may still hold focus on a phone, or the media box may
+    // have it after a screenshot. In both cases focus the new player.
+    if (focused && focused !== document.body && !(box && focused.contains(box)))
       return
     target()?.focus({ preventScroll: true })
   })

@@ -298,7 +298,7 @@ function ClipViewerDialogBody(props: ClipViewerBodyProps & { row: ClipRow }) {
   // cannot play. Holds the id of the clip they may start for.
   const [secondaryFor, setSecondaryFor] = createSignal<string | null>(null)
   createEffect(
-    () => props.row.id,
+    createMemo(() => props.row.id),
     (clipId) => {
       // A clip stepped away from and back to waits for its frame again.
       setSecondaryFor(null)
@@ -364,78 +364,75 @@ function ClipViewerDialogBody(props: ClipViewerBodyProps & { row: ClipRow }) {
       {arrow("prev")}
       {arrow("next")}
       <div class="bg-surface flex h-full min-h-0 flex-col overflow-hidden rounded-xl lg:max-h-[calc(100dvh-var(--clip-modal-margin-y)*2)]">
-        {/* Each clip gets its own panel and player. */}
-        <Show when={props.row.id} keyed>
-          <ClipDetailsPanel
-            media={
-              <div class="relative isolate flex items-center justify-center overflow-hidden bg-black">
-                {/* A blurred wash of the clip's own still fills the bands a
+        <ClipDetailsPanel
+          media={
+            <div class="relative isolate flex items-center justify-center overflow-hidden bg-black">
+              {/* A blurred wash of the clip's own still fills the bands a
                     taller dialog leaves around the video, instead of flat
                     black. The card's `srcset` and `sizes` reuse the still
                     the card loaded. */}
-                <Show when={clipThumbnail(props.row, 320)}>
-                  {(src) => (
-                    <img
-                      src={src()}
-                      srcset={clipThumbnailSrcSet(
-                        props.row.id,
-                        props.row.thumbVersion,
-                      )}
-                      sizes={CLIP_GRID_THUMBNAIL_SIZES}
-                      alt=""
-                      aria-hidden="true"
-                      decoding="async"
-                      class="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover opacity-45 blur-3xl"
-                    />
-                  )}
-                </Show>
-                <div
-                  ref={(element) => (media = element)}
-                  tabindex={-1}
-                  class={cn(
-                    "relative w-full overflow-hidden outline-none",
-                    props.row.mediaKind === "image" &&
-                      "lg:h-(--clip-modal-media-height) lg:aspect-auto",
-                  )}
-                  style={{ "aspect-ratio": aspectRatio() }}
-                >
-                  <ClipPlayer
-                    row={props.row}
-                    retry={retry}
-                    onFrameReady={() => setSecondaryFor(props.row.id)}
-                    aspectRatio={aspectRatio()}
-                    maxDisplayHeight={
-                      props.row.mediaKind === "image"
-                        ? "var(--clip-modal-media-height)"
-                        : "100%"
-                    }
-                    class="h-full w-full overflow-hidden rounded-lg shadow-[0_30px_90px_-42px_rgba(0,0,0,0.92)] ring-1 ring-white/10 ring-inset lg:rounded-none lg:shadow-none lg:ring-0"
-                  />
-                </div>
-              </div>
-            }
-            row={props.row}
-            loadSecondary={secondaryFor() === props.row.id}
-            onRequestDelete={deleteFlow.openDialog}
-            deletePending={deleteFlow.pending()}
-            onNavigate={props.onNavigate}
-            closeAction={
-              <DialogClose
-                aria-label={t("Close")}
-                render={(closeProps) => (
-                  <Button
-                    {...closeProps}
-                    type="button"
-                    variant="ghost"
-                    size="icon"
+              <Show when={clipThumbnail(props.row, 320)}>
+                {(src) => (
+                  <img
+                    src={src()}
+                    srcset={clipThumbnailSrcSet(
+                      props.row.id,
+                      props.row.thumbVersion,
+                    )}
+                    sizes={CLIP_GRID_THUMBNAIL_SIZES}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    class="pointer-events-none absolute inset-0 -z-10 size-full scale-125 object-cover opacity-45 blur-3xl"
                   />
                 )}
+              </Show>
+              <div
+                ref={(element) => (media = element)}
+                tabindex={-1}
+                class={cn(
+                  "relative w-full overflow-hidden outline-none",
+                  props.row.mediaKind === "image" &&
+                    "lg:h-(--clip-modal-media-height) lg:aspect-auto",
+                )}
+                style={{ "aspect-ratio": aspectRatio() }}
               >
-                <XIcon class="size-4" />
-              </DialogClose>
-            }
-          />
-        </Show>
+                <ClipPlayer
+                  row={props.row}
+                  retry={retry}
+                  onFrameReady={() => setSecondaryFor(props.row.id)}
+                  aspectRatio={aspectRatio()}
+                  maxDisplayHeight={
+                    props.row.mediaKind === "image"
+                      ? "var(--clip-modal-media-height)"
+                      : "100%"
+                  }
+                  class="h-full w-full overflow-hidden rounded-lg shadow-[0_30px_90px_-42px_rgba(0,0,0,0.92)] ring-1 ring-white/10 ring-inset lg:rounded-none lg:shadow-none lg:ring-0"
+                />
+              </div>
+            </div>
+          }
+          row={props.row}
+          loadSecondary={secondaryFor() === props.row.id}
+          onRequestDelete={deleteFlow.openDialog}
+          deletePending={deleteFlow.pending()}
+          onNavigate={props.onNavigate}
+          closeAction={
+            <DialogClose
+              aria-label={t("Close")}
+              render={(closeProps) => (
+                <Button
+                  {...closeProps}
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                />
+              )}
+            >
+              <XIcon class="size-4" />
+            </DialogClose>
+          }
+        />
       </div>
       <DeleteClipDialog flow={deleteFlow} />
     </DialogViewportContent>

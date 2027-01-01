@@ -256,7 +256,12 @@ export function LoadOverlay(props: {
       </Match>
       <Match when={loading()}>
         <div class="text-foreground-muted pointer-events-none absolute inset-0 grid place-items-center bg-transparent text-center text-xs">
-          <span class="grid size-10 place-items-center">
+          <span
+            class={cn(
+              "grid size-10 place-items-center",
+              props.status.kind === "loading" && "animate-delayed-appear",
+            )}
+          >
             <Spinner class="size-5" />
           </span>
         </div>
