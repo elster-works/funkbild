@@ -153,13 +153,9 @@ export function VideoFrame(props: VideoFrameProps) {
           blurHashVisible() ? "opacity-100" : "opacity-0",
         )}
       />
-      {/* The poster overlays the video (it must paint on top of the element's
-          opaque background) and fades out once a real frame has decoded, so a
-          source swap shows the thumbnail instead of a black box. It only
-          becomes visible once decoded so the blurhash isn't replaced by an
-          empty frame mid-load. Each poster gets its own element: a reused one
-          would fade the next clip's still in from the previous clip's hidden
-          poster, flashing the frame behind it. */}
+      {/* Cover the video as soon as the new poster is available. Only fade
+          out, so the previous poster's hidden state never exposes a blank
+          video while the next clip loads. */}
       <Show when={props.poster} keyed>
         {(poster) => (
           <img
@@ -171,10 +167,10 @@ export function VideoFrame(props: VideoFrameProps) {
             aria-hidden="true"
             class={cn(
               CLIP_MEDIA_CLASS,
-              "pointer-events-none transition-opacity duration-200 ease-out",
-              props.posterVisible && posterImage.loaded()
+              "pointer-events-none",
+              props.posterVisible
                 ? "opacity-100"
-                : "opacity-0",
+                : "opacity-0 transition-opacity duration-200 ease-out",
             )}
             decoding="async"
             fetchpriority="high"

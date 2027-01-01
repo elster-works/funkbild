@@ -42,12 +42,28 @@ export function ClipListProvider(props: {
   more?: ClipListMore
   children?: JSX.Element
 }) {
-  const index = createMemo(() => {
-    const map = new Map<string, number>()
-    for (const [i, entry] of props.rows.entries()) map.set(entry.id, i)
-    return map
-  })
-  const value: ClipListContextValue = {
+  const index = createMemo(() => indexRows(props.rows))
+  const value = clipList(props, index)
+  return <ClipListContext value={value}>{props.children}</ClipListContext>
+}
+
+function indexRows(rows: readonly ClipRow[]) {
+  const map = new Map<string, number>()
+  for (const [i, entry] of rows.entries()) map.set(entry.id, i)
+  return map
+}
+
+/** Recommendations change with the clip. Step through the list that was clicked. */
+export function clipListSnapshot(rows: readonly ClipRow[]) {
+  const index = indexRows(rows)
+  return clipList({ rows }, () => index)
+}
+
+function clipList(
+  props: { rows: readonly ClipRow[]; more?: ClipListMore },
+  index: Accessor<Map<string, number>>,
+): ClipListContextValue {
+  return {
     nextOf(clipId) {
       const i = index().get(clipId)
       if (i === undefined) return null
@@ -71,7 +87,6 @@ export function ClipListProvider(props: {
         void props.more.loadMore()
     },
   }
-  return <ClipListContext value={value}>{props.children}</ClipListContext>
 }
 
 /**

@@ -34,11 +34,9 @@ export function usePlaybackEvents(
     identity: () => string
     /** Null while the source is not decided yet. */
     mediaKey: () => string | null
-    isCoarsePointer: () => boolean
     flags: PlaybackFlags
     setPlayingState: (playing: boolean) => void
     clearBuffering: () => void
-    clearChromeHideTimer: () => void
     syncBuffered: () => void
     playInternal: (reportBlocked?: boolean) => Promise<void>
     syncTime: () => void
@@ -113,14 +111,14 @@ export function usePlaybackEvents(
       })
     }
     options.clearBuffering()
-    options.clearChromeHideTimer()
-    store.set({
-      chromeVisible: !(options.isCoarsePointer() && props.autoPlay),
-    })
 
     if (isNewMedia) {
       resume = null
-      store.set({ duration: 0, currentTime: 0, posterHeld: true })
+      store.set({
+        duration: props.durationHint ?? 0,
+        currentTime: 0,
+        posterHeld: true,
+      })
       options.setPlayingState(false)
       flags.ended = false
       flags.wantsPlay = Boolean(props.autoPlay)

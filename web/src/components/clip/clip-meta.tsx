@@ -72,7 +72,10 @@ function ClipMeta(props: ClipMetaProps) {
           <ClipGameLink row={props.row} />
         </div>
         <div class="flex shrink-0 items-center gap-0.5">
-          <ClipMetaActions {...props} />
+          {/* Share feedback and pending actions belong to one clip. */}
+          <Show when={props.row.id} keyed>
+            <ClipMetaActions {...props} />
+          </Show>
           {props.closeAction}
         </div>
       </div>

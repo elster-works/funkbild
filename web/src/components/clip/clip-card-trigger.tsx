@@ -32,6 +32,7 @@ interface ClipCardTriggerProps {
   hide?: ClipCardHiddenField
   /** Above-the-fold card: fetch eagerly at high priority. */
   priority?: boolean
+  inert?: boolean
   onOpen?: (row: ClipRow) => void
 }
 
@@ -59,12 +60,12 @@ export function ClipCardTrigger(props: ClipCardTriggerProps) {
   }
 
   const handleThumbnailClick = () => {
-    primeClipDetail(props.row)
-    setActiveClipList(list)
     if (props.onOpen) {
       props.onOpen(props.row)
       return
     }
+    primeClipDetail(props.row)
+    setActiveClipList(list)
     openClipDialog(card().clipId, gameId())
   }
 
@@ -81,6 +82,7 @@ export function ClipCardTrigger(props: ClipCardTriggerProps) {
 
   return (
     <ClipCard
+      inert={props.inert}
       fillThumbnailBands={
         props.row.mediaKind === "image" &&
         Math.abs((props.row.width ?? 16) / (props.row.height ?? 9) - 16 / 9) >

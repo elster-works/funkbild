@@ -72,14 +72,16 @@ export function useVideoChromeVisibility(
         scheduleChromeHide(coarse)
       } else {
         clearChromeHideTimer()
-        if (!coarse) setChromeVisible(true)
+        // Autoplay pauses briefly on a source change. Keep hidden controls
+        // hidden until the pointer moves or playback really pauses.
+        if (!coarse && !(autoPlay && store.get().status.kind === "loading"))
+          setChromeVisible(true)
       }
     },
   )
 
   return {
     setChromeVisible,
-    clearChromeHideTimer,
     setChromePinned,
     toggleTouchControls() {
       const next = !store.get().chromeVisible

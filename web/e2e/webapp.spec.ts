@@ -649,11 +649,78 @@ test.describe("profiles", () => {
   })
 })
 
+test("switching clips keeps the player and recommendations on screen", async ({
+  page,
+}) => {
+  test.slow()
+  await signIn(page)
+  const first = await createClip(page, "First round", { video: true })
+  const second = await createClip(page, "Second round", { video: true })
+  const third = await createClip(page, "Third round", { video: true })
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  try {
+    await page.goto("/u/alice/all")
+    await page.getByRole("link", { name: "Open clip: Third round" }).click()
+    const dialog = page.getByRole("dialog")
+    const player = dialog.getByRole("group", { name: "Video player" })
+    const more = dialog.getByRole("region", { name: "More clips" })
+    const card = (title: string) =>
+      more.getByRole("link", { name: `Open clip: ${title}` })
+    await expect(card(first.title)).toBeVisible()
+    const originalPlayer = await player.elementHandle()
+    const originalCard = await card(first.title).elementHandle()
+
+    // Keep the new recommendations in flight while the video starts.
+    const recommendations = (url: URL) =>
+      url.searchParams.get("excludeClipId") === second.id
+    await page.route(recommendations, async (route) => {
+      await held
+      await route.continue()
+    })
+    const loading = page.waitForRequest((request) =>
+      recommendations(new URL(request.url())),
+    )
+    await player.hover()
+    await dialog.getByRole("button", { name: "Next clip" }).click()
+    await loading
+    await expect(
+      dialog.getByRole("heading", { name: second.title }),
+    ).toBeVisible()
+    await expect(player.locator("video")).toHaveJSProperty("videoWidth", 256)
+    await expect(card(first.title)).toBeVisible()
+    await expect(more.locator("article[inert]")).toContainText(second.title)
+    expect(await player.getAttribute("data-chrome")).toBe("hidden")
+    expect(
+      await originalPlayer.evaluate((element) => element.isConnected),
+    ).toBe(true)
+    release()
+    await expect(card(third.title)).toBeVisible()
+    await expect(card(second.title)).toHaveCount(0)
+    expect(await originalCard.evaluate((element) => element.isConnected)).toBe(
+      true,
+    )
+
+    // Opening a recommendation keeps its neighbours even after the list updates.
+    await card(third.title).click()
+    await expect(card(second.title)).toBeVisible()
+    await dialog.getByRole("button", { name: "Next clip" }).click()
+    await expect(
+      dialog.getByRole("heading", { name: first.title }),
+    ).toBeVisible()
+  } finally {
+    release()
+    for (const clip of [first, second, third])
+      await deleteClipQuietly(page, clip.id)
+  }
+})
+
 test("player shortcuts work only while focus is inside the player, on desktop and phone", async ({
   page,
 }) => {
   test.slow()
   await signIn(page)
+  const shot = await createClip(page, "Shortcut screenshot")
   const clipA = await createClip(page, "Shortcut clip A", { video: true })
   const clipB = await createClip(page, "Shortcut clip B", { video: true })
   try {
@@ -732,10 +799,17 @@ test("player shortcuts work only while focus is inside the player, on desktop an
     await dialog.getByRole("heading", { name: "Shortcut clip B" }).click()
     await expect(player).toHaveAttribute("data-focus-ring", "false")
 
-    // Stepping replaces the player, and the new one takes the focus back.
+    // The player keeps keyboard focus across clips.
     await player.focus()
     await page.keyboard.press("ArrowRight")
     await expect(page).toHaveTitle("Shortcut clip A | Funkbild")
+    await expect(player).toBeFocused()
+
+    // A screenshot focuses the media box. Returning to a video should
+    // hand the shortcuts back to the player inside it.
+    await page.keyboard.press("ArrowRight")
+    await expect(page).toHaveTitle("Shortcut screenshot | Funkbild")
+    await page.keyboard.press("ArrowLeft")
     await expect(player).toBeFocused()
 
     // Phone layout: shortcuts work immediately on open and after stepping.
@@ -754,6 +828,7 @@ test("player shortcuts work only while focus is inside the player, on desktop an
     await expect(page).toHaveTitle("Shortcut clip A | Funkbild")
     await expect(player).toBeFocused()
   } finally {
+    await deleteClipQuietly(page, shot.id)
     await deleteClipQuietly(page, clipA.id)
     await deleteClipQuietly(page, clipB.id)
   }
